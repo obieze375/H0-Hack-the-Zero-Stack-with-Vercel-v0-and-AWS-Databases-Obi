@@ -17,6 +17,7 @@ data "archive_file" "api_lambda_zip" {
 }
 
 data "archive_file" "worker_lambda_zip" {
+  count       = local.enable_worker_pipeline ? 1 : 0
   type        = "zip"
   source_dir  = "${path.module}/../lambda/worker"
   output_path = "${path.module}/.worker-lambda.zip"
@@ -39,6 +40,7 @@ resource "aws_iam_role" "api_lambda" {
 }
 
 resource "aws_iam_role" "worker_lambda" {
+  count              = local.enable_worker_pipeline ? 1 : 0
   name               = "${local.name_prefix}-worker-lambda-role"
   assume_role_policy = data.aws_iam_policy_document.lambda_assume_role.json
   tags               = local.common_tags
@@ -50,12 +52,14 @@ resource "aws_iam_role_policy_attachment" "api_basic_execution" {
 }
 
 resource "aws_iam_role_policy_attachment" "worker_basic_execution" {
-  role       = aws_iam_role.worker_lambda.name
+  count      = local.enable_worker_pipeline ? 1 : 0
+  role       = aws_iam_role.worker_lambda[0].name
   policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
 resource "aws_iam_role_policy_attachment" "worker_sqs_execution" {
-  role       = aws_iam_role.worker_lambda.name
+  count      = local.enable_worker_pipeline ? 1 : 0
+  role       = aws_iam_role.worker_lambda[0].name
   policy_arn = "arn:${data.aws_partition.current.partition}:iam::aws:policy/service-role/AWSLambdaSQSQueueExecutionRole"
 }
 
@@ -66,8 +70,8 @@ resource "aws_iam_role_policy_attachment" "api_additional_managed_policies" {
 }
 
 resource "aws_iam_role_policy_attachment" "worker_additional_managed_policies" {
-  for_each   = toset(var.lambda_additional_policy_arns)
-  role       = aws_iam_role.worker_lambda.name
+  for_each   = local.enable_worker_pipeline ? toset(var.lambda_additional_policy_arns) : toset([])
+  role       = aws_iam_role.worker_lambda[0].name
   policy_arn = each.value
 }
 
@@ -86,31 +90,40 @@ data "aws_iam_policy_document" "api_access" {
     ]
   }
 
-  statement {
-    sid = "QueueSendTasks"
-    actions = [
-      "sqs:GetQueueAttributes",
-      "sqs:SendMessage"
-    ]
-    resources = [aws_sqs_queue.work_queue.arn]
+  dynamic "statement" {
+    for_each = local.enable_worker_pipeline ? [1] : []
+    content {
+      sid = "QueueSendTasks"
+      actions = [
+        "sqs:GetQueueAttributes",
+        "sqs:SendMessage"
+      ]
+      resources = [aws_sqs_queue.work_queue[0].arn]
+    }
   }
 
-  statement {
-    sid = "AssetsReadWrite"
-    actions = [
-      "s3:GetObject",
-      "s3:PutObject",
-      "s3:DeleteObject"
-    ]
-    resources = ["${aws_s3_bucket.app_data.arn}/*"]
+  dynamic "statement" {
+    for_each = local.enable_app_data_bucket ? [1] : []
+    content {
+      sid = "AssetsReadWrite"
+      actions = [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:DeleteObject"
+      ]
+      resources = ["${aws_s3_bucket.app_data[0].arn}/*"]
+    }
   }
 
-  statement {
-    sid = "AssetsList"
-    actions = [
-      "s3:ListBucket"
-    ]
-    resources = [aws_s3_bucket.app_data.arn]
+  dynamic "statement" {
+    for_each = local.enable_app_data_bucket ? [1] : []
+    content {
+      sid = "AssetsList"
+      actions = [
+        "s3:ListBucket"
+      ]
+      resources = [aws_s3_bucket.app_data[0].arn]
+    }
   }
 
   dynamic "statement" {
@@ -160,6 +173,8 @@ resource "aws_iam_role_policy" "api_access" {
 }
 
 data "aws_iam_policy_document" "worker_access" {
+  count = local.enable_worker_pipeline ? 1 : 0
+
   statement {
     sid = "DynamoWorkItemsUpdate"
     actions = [
@@ -182,7 +197,7 @@ data "aws_iam_policy_document" "worker_access" {
       "sqs:GetQueueAttributes",
       "sqs:ReceiveMessage"
     ]
-    resources = [aws_sqs_queue.work_queue.arn]
+    resources = [aws_sqs_queue.work_queue[0].arn]
   }
 
   dynamic "statement" {
@@ -238,9 +253,10 @@ data "aws_iam_policy_document" "worker_access" {
 }
 
 resource "aws_iam_role_policy" "worker_access" {
+  count  = local.enable_worker_pipeline ? 1 : 0
   name   = "${local.name_prefix}-worker-access"
-  role   = aws_iam_role.worker_lambda.id
-  policy = data.aws_iam_policy_document.worker_access.json
+  role   = aws_iam_role.worker_lambda[0].id
+  policy = data.aws_iam_policy_document.worker_access[0].json
 }
 
 resource "aws_cloudwatch_log_group" "api_lambda" {
@@ -250,6 +266,7 @@ resource "aws_cloudwatch_log_group" "api_lambda" {
 }
 
 resource "aws_cloudwatch_log_group" "worker_lambda" {
+  count             = local.enable_worker_pipeline ? 1 : 0
   name              = "/aws/lambda/${local.worker_lambda_name}"
   retention_in_days = var.lambda_log_retention_days
   tags              = local.common_tags
@@ -270,10 +287,13 @@ resource "aws_lambda_function" "api" {
   environment {
     variables = {
       MAIN_TABLE_NAME       = aws_dynamodb_table.work_items.name
-      TASK_QUEUE_URL        = aws_sqs_queue.work_queue.id
-      APP_DATA_BUCKET       = aws_s3_bucket.app_data.id
+      TASK_QUEUE_URL        = local.enable_worker_pipeline ? aws_sqs_queue.work_queue[0].id : ""
+      APP_DATA_BUCKET       = local.enable_app_data_bucket ? aws_s3_bucket.app_data[0].id : ""
       COGNITO_USER_POOL_ID  = var.enable_cognito ? aws_cognito_user_pool.auth[0].id : ""
       COGNITO_APP_CLIENT_ID = var.enable_cognito ? aws_cognito_user_pool_client.spa[0].id : ""
+      JWT_SECRET            = random_password.jwt_secret.result
+      JWT_ISSUER            = "${local.name_prefix}-auth"
+      JWT_TTL_SECONDS       = tostring(var.jwt_ttl_seconds)
     }
   }
 
@@ -287,42 +307,44 @@ resource "aws_lambda_function" "api" {
 }
 
 resource "aws_lambda_function" "worker" {
+  count         = local.enable_worker_pipeline ? 1 : 0
   function_name = local.worker_lambda_name
-  role          = aws_iam_role.worker_lambda.arn
+  role          = aws_iam_role.worker_lambda[0].arn
   handler       = "index.handler"
   runtime       = "nodejs20.x"
   architectures = ["arm64"]
   timeout       = var.worker_timeout
   memory_size   = var.worker_memory_size
 
-  filename         = data.archive_file.worker_lambda_zip.output_path
-  source_code_hash = data.archive_file.worker_lambda_zip.output_base64sha256
+  filename         = data.archive_file.worker_lambda_zip[0].output_path
+  source_code_hash = data.archive_file.worker_lambda_zip[0].output_base64sha256
 
   environment {
     variables = {
-      MAIN_TABLE_NAME           = aws_dynamodb_table.work_items.name
-      TASK_QUEUE_URL            = aws_sqs_queue.work_queue.id
-      SES_IDENTITY              = var.ses_identity == null ? "" : var.ses_identity
-      SES_FROM_EMAIL            = var.notifications_sender_email == null ? "" : var.notifications_sender_email
-      TEMPLATE_RESULT_MESSAGE   = var.template_result_message
-      WORKER_BATCH_LIMIT        = tostring(var.worker_batch_limit)
+      MAIN_TABLE_NAME            = aws_dynamodb_table.work_items.name
+      TASK_QUEUE_URL             = aws_sqs_queue.work_queue[0].id
+      SES_IDENTITY               = var.ses_identity == null ? "" : var.ses_identity
+      SES_FROM_EMAIL             = var.notifications_sender_email == null ? "" : var.notifications_sender_email
+      TEMPLATE_RESULT_MESSAGE    = var.template_result_message
+      WORKER_BATCH_LIMIT         = tostring(var.worker_batch_limit)
       DEFAULT_WORKER_CONCURRENCY = tostring(var.default_worker_concurrency)
     }
   }
 
   depends_on = [
-    aws_iam_role_policy.worker_access,
-    aws_iam_role_policy_attachment.worker_basic_execution,
-    aws_iam_role_policy_attachment.worker_sqs_execution,
-    aws_cloudwatch_log_group.worker_lambda
+    aws_iam_role_policy.worker_access[0],
+    aws_iam_role_policy_attachment.worker_basic_execution[0],
+    aws_iam_role_policy_attachment.worker_sqs_execution[0],
+    aws_cloudwatch_log_group.worker_lambda[0]
   ]
 
   tags = local.common_tags
 }
 
 resource "aws_lambda_event_source_mapping" "worker_tasks" {
-  event_source_arn                   = aws_sqs_queue.work_queue.arn
-  function_name                      = aws_lambda_function.worker.arn
+  count                              = local.enable_worker_pipeline ? 1 : 0
+  event_source_arn                   = aws_sqs_queue.work_queue[0].arn
+  function_name                      = aws_lambda_function.worker[0].arn
   batch_size                         = var.worker_event_batch_size
   maximum_batching_window_in_seconds = 5
   enabled                            = true

@@ -1,48 +1,27 @@
 aws_region   = "us-east-1"
-project_name = "serverless-app"
-environment  = "dev"
+project_name = "flappy-bird"
+environment  = "prod"
 
-# Optional custom domain and DNS zone.
-# domain_name    = "app.example.com"
-# domain_aliases = ["www.app.example.com"]
-# hosted_zone_id = "Z0123456789ABCDEF"
+# zero-stack keeps AWS spend near ~$8/mo by hosting the UI on v0/Vercel.
+deployment_profile = "zero-stack"
 
+# Point this at your v0/Vercel deployment URL after publishing.
 cors_allowed_origins = [
-  "https://example.com"
+  "http://localhost:3000",
+  "https://your-app.v0.app"
 ]
 
-# Optional SES identity/sender for worker notifications.
-# ses_identity               = "example.com"
-# notifications_sender_email = "noreply@example.com"
+api_memory_size = 256
+api_timeout     = 10
 
-# Optional integration IAM grants for Lambda roles (API + worker).
-# Use these when external systems require credentials or delegated roles.
-# lambda_integration_secret_arns = [
-#   "arn:aws:secretsmanager:us-east-1:123456789012:secret:integration/api-key-AbCdEf"
-# ]
-# lambda_integration_parameter_arns = [
-#   "arn:aws:ssm:us-east-1:123456789012:parameter/serverless-app/service/base-url"
-# ]
-# lambda_integration_kms_key_arns = [
-#   "arn:aws:kms:us-east-1:123456789012:key/11111111-2222-3333-4444-555555555555"
-# ]
-# lambda_integration_assume_role_arns = [
-#   "arn:aws:iam::123456789012:role/external-integration-role"
-# ]
-# lambda_additional_policy_arns = [
-#   "arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess"
-# ]
+# Shorter retention reduces CloudWatch costs.
+api_log_retention_days    = 7
+lambda_log_retention_days = 7
 
 enable_cognito = false
 
-queue_message_retention_seconds = 1209600
-
-api_memory_size    = 256
-api_timeout        = 10
-worker_memory_size = 256
-worker_timeout     = 60
-
 tags = {
   Owner   = "platform-team"
-  Service = "serverless-template"
+  Service = "flappy-bird"
+  Stack   = "zero-stack"
 }

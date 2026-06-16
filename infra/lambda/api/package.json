@@ -1,10 +1,11 @@
 {
-  "name": "serverless-template-api-lambda",
+  "name": "flappy-bird-api-lambda",
   "version": "1.0.0",
   "type": "module",
   "private": true,
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.918.0",
-    "@aws-sdk/client-sqs": "^3.918.0"
+    "@aws-sdk/lib-dynamodb": "^3.918.0",
+    "jose": "^5.9.6"
   }
 }

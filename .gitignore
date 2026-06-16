@@ -1,0 +1,24 @@
+node_modules/
+.next/
+.env
+.env.local
+*.log
+.DS_Store
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!terraform.tfvars.example
+*.zip
+.api-lambda.zip
+.worker-lambda.zip
+crash.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+
+# Lambda bundles
+infra/lambda/api/node_modules/

@@ -1,0 +1,29 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --sky: #4ec0ca;
+  --pipe: #73bf2e;
+  --sunset: #f7c948;
+  --night: #0f172a;
+}
+
+body {
+  @apply min-h-screen bg-slate-950 text-slate-100 antialiased;
+  font-family: 'Space Grotesk', system-ui, sans-serif;
+}
+
+.card {
+  @apply rounded-2xl border border-white/10 bg-white/5 backdrop-blur;
+}
+
+.btn-primary {
+  @apply inline-flex items-center justify-center rounded-xl bg-amber-400 px-5 py-2.5 font-semibold text-slate-950 transition hover:bg-amber-300;
+}
+
+.btn-secondary {
+  @apply inline-flex items-center justify-center rounded-xl border border-white/20 px-5 py-2.5 font-medium text-white transition hover:bg-white/10;
+}

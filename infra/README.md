@@ -1,33 +1,32 @@
-# Micro-Saas-Terraform-Infra-Template
----
+# Flappy Bird Infrastructure
 
-![Alt text for screen readers](infra.png)
+Terraform stack for the Flappy Bird global leaderboard API.
 
-## Intro
+## Profiles
 
-Used this article: (https://aws.plainenglish.io/i-built-a-full-saas-app-on-aws-for-1-34-month-heres-the-architecture-0e5482683cd9) as inspiration to create a production-grade terraform template capable of hosting a micro-saas application 
+| Profile | Use when |
+|---------|----------|
+| `zero-stack` (default) | Frontend hosted on v0/Vercel — API + DynamoDB only |
+| `full` | Original template with S3/CloudFront frontend + SQS worker |
 
-
-## Usage
-
-1. Copy sample vars:
+## Deploy
 
 ```bash
+cd terraform
 cp terraform.tfvars.example terraform.tfvars
-```
-
-2. (Optional) load AWS credentials from a local `.env` file:
-
-```bash
-set -a
-source .env
-set +a
-```
-
-3. Deploy:
-
-```bash
 terraform init
 terraform plan
 terraform apply
 ```
+
+## Outputs
+
+- `api_endpoint` — set as `NEXT_PUBLIC_API_URL` in the frontend
+- `dynamodb_table_name` — game data table
+- `deployment_profile` — active cost profile
+
+## Post-deploy checklist
+
+1. Add your v0 URL to `cors_allowed_origins`
+2. Configure `NEXT_PUBLIC_API_URL` in v0 project settings
+3. Test `GET {api_endpoint}/health`

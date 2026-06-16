@@ -4,6 +4,23 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
+variable "deployment_profile" {
+  description = "Infrastructure profile. Use zero-stack for v0/Vercel frontend + API-only AWS (~$100/yr). Use full for the original S3/CloudFront/worker template."
+  type        = string
+  default     = "zero-stack"
+
+  validation {
+    condition     = contains(["zero-stack", "full"], var.deployment_profile)
+    error_message = "deployment_profile must be either zero-stack or full."
+  }
+}
+
+variable "jwt_ttl_seconds" {
+  description = "JWT session lifetime in seconds for custom auth tokens."
+  type        = number
+  default     = 604800
+}
+
 variable "project_name" {
   description = "Project name used in resource naming."
   type        = string

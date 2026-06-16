@@ -53,27 +53,31 @@ resource "random_id" "suffix" {
 }
 
 resource "aws_s3_bucket" "frontend" {
+  count         = local.enable_static_frontend ? 1 : 0
   bucket        = substr("${local.name_prefix}-frontend-${random_id.suffix.hex}", 0, 63)
   force_destroy = var.frontend_bucket_force_destroy
   tags          = local.common_tags
 }
 
 resource "aws_s3_bucket_versioning" "frontend" {
-  bucket = aws_s3_bucket.frontend.id
+  count  = local.enable_static_frontend ? 1 : 0
+  bucket = aws_s3_bucket.frontend[0].id
   versioning_configuration {
     status = "Enabled"
   }
 }
 
 resource "aws_s3_bucket_ownership_controls" "frontend" {
-  bucket = aws_s3_bucket.frontend.id
+  count  = local.enable_static_frontend ? 1 : 0
+  bucket = aws_s3_bucket.frontend[0].id
   rule {
     object_ownership = "BucketOwnerEnforced"
   }
 }
 
 resource "aws_s3_bucket_public_access_block" "frontend" {
-  bucket                  = aws_s3_bucket.frontend.id
+  count                   = local.enable_static_frontend ? 1 : 0
+  bucket                  = aws_s3_bucket.frontend[0].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -81,20 +85,23 @@ resource "aws_s3_bucket_public_access_block" "frontend" {
 }
 
 resource "aws_s3_bucket" "app_data" {
+  count         = local.enable_app_data_bucket ? 1 : 0
   bucket        = substr("${local.name_prefix}-app-data-${random_id.suffix.hex}", 0, 63)
   force_destroy = var.assets_bucket_force_destroy
   tags          = local.common_tags
 }
 
 resource "aws_s3_bucket_versioning" "app_data" {
-  bucket = aws_s3_bucket.app_data.id
+  count  = local.enable_app_data_bucket ? 1 : 0
+  bucket = aws_s3_bucket.app_data[0].id
   versioning_configuration {
     status = "Enabled"
   }
 }
 
 resource "aws_s3_bucket_public_access_block" "app_data" {
-  bucket                  = aws_s3_bucket.app_data.id
+  count                   = local.enable_app_data_bucket ? 1 : 0
+  bucket                  = aws_s3_bucket.app_data[0].id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -102,7 +109,8 @@ resource "aws_s3_bucket_public_access_block" "app_data" {
 }
 
 resource "aws_s3_bucket_cors_configuration" "app_data" {
-  bucket = aws_s3_bucket.app_data.id
+  count  = local.enable_app_data_bucket ? 1 : 0
+  bucket = aws_s3_bucket.app_data[0].id
 
   cors_rule {
     allowed_headers = var.assets_cors_allowed_headers
@@ -114,6 +122,7 @@ resource "aws_s3_bucket_cors_configuration" "app_data" {
 }
 
 resource "aws_cloudfront_origin_access_control" "frontend" {
+  count                             = local.enable_static_frontend ? 1 : 0
   name                              = "${local.name_prefix}-frontend-oac"
   description                       = "OAC for ${local.name_prefix} static frontend bucket"
   origin_access_control_origin_type = "s3"
@@ -159,6 +168,7 @@ resource "aws_acm_certificate_validation" "frontend" {
 }
 
 resource "aws_cloudfront_distribution" "frontend" {
+  count               = local.enable_static_frontend ? 1 : 0
   enabled             = true
   is_ipv6_enabled     = true
   comment             = "${local.name_prefix} static frontend distribution"
@@ -167,9 +177,9 @@ resource "aws_cloudfront_distribution" "frontend" {
   price_class         = var.cloudfront_price_class
 
   origin {
-    domain_name              = aws_s3_bucket.frontend.bucket_regional_domain_name
+    domain_name              = aws_s3_bucket.frontend[0].bucket_regional_domain_name
     origin_id                = "frontendS3Origin"
-    origin_access_control_id = aws_cloudfront_origin_access_control.frontend.id
+    origin_access_control_id = aws_cloudfront_origin_access_control.frontend[0].id
   }
 
   default_cache_behavior {
@@ -221,6 +231,8 @@ resource "aws_cloudfront_distribution" "frontend" {
 }
 
 data "aws_iam_policy_document" "frontend_bucket_policy" {
+  count = local.enable_static_frontend ? 1 : 0
+
   statement {
     sid = "AllowCloudFrontRead"
     principals {
@@ -228,29 +240,30 @@ data "aws_iam_policy_document" "frontend_bucket_policy" {
       identifiers = ["cloudfront.amazonaws.com"]
     }
     actions   = ["s3:GetObject"]
-    resources = ["${aws_s3_bucket.frontend.arn}/*"]
+    resources = ["${aws_s3_bucket.frontend[0].arn}/*"]
     condition {
       test     = "StringEquals"
       variable = "AWS:SourceArn"
-      values   = [aws_cloudfront_distribution.frontend.arn]
+      values   = [aws_cloudfront_distribution.frontend[0].arn]
     }
   }
 }
 
 resource "aws_s3_bucket_policy" "frontend" {
-  bucket = aws_s3_bucket.frontend.id
-  policy = data.aws_iam_policy_document.frontend_bucket_policy.json
+  count  = local.enable_static_frontend ? 1 : 0
+  bucket = aws_s3_bucket.frontend[0].id
+  policy = data.aws_iam_policy_document.frontend_bucket_policy[0].json
 }
 
 resource "aws_route53_record" "frontend_alias" {
-  for_each = var.domain_name == null ? toset([]) : toset(local.cloudfront_aliases)
+  for_each = !local.enable_static_frontend || var.domain_name == null ? toset([]) : toset(local.cloudfront_aliases)
   zone_id = var.hosted_zone_id
   name    = each.value
   type    = "A"
 
   alias {
-    name                   = aws_cloudfront_distribution.frontend.domain_name
-    zone_id                = aws_cloudfront_distribution.frontend.hosted_zone_id
+    name                   = aws_cloudfront_distribution.frontend[0].domain_name
+    zone_id                = aws_cloudfront_distribution.frontend[0].hosted_zone_id
     evaluate_target_health = false
   }
 }
@@ -301,19 +314,21 @@ resource "aws_dynamodb_table" "work_items" {
 }
 
 resource "aws_sqs_queue" "work_queue_dlq" {
+  count                     = local.enable_worker_pipeline ? 1 : 0
   name                      = "${local.name_prefix}-work-queue-dlq"
   message_retention_seconds = 1209600
   tags                      = local.common_tags
 }
 
 resource "aws_sqs_queue" "work_queue" {
+  count                      = local.enable_worker_pipeline ? 1 : 0
   name                       = "${local.name_prefix}-work-queue"
   visibility_timeout_seconds = var.queue_visibility_timeout_seconds
   message_retention_seconds  = var.queue_message_retention_seconds
   receive_wait_time_seconds  = 20
 
   redrive_policy = jsonencode({
-    deadLetterTargetArn = aws_sqs_queue.work_queue_dlq.arn
+    deadLetterTargetArn = aws_sqs_queue.work_queue_dlq[0].arn
     maxReceiveCount     = 5
   })
 
@@ -438,6 +453,7 @@ resource "aws_apigatewayv2_route" "health" {
 }
 
 resource "aws_apigatewayv2_route" "create_task" {
+  count     = local.enable_worker_pipeline ? 1 : 0
   api_id    = aws_apigatewayv2_api.http.id
   route_key = "POST /tasks"
   target    = "integrations/${aws_apigatewayv2_integration.api_lambda.id}"
@@ -447,6 +463,7 @@ resource "aws_apigatewayv2_route" "create_task" {
 }
 
 resource "aws_apigatewayv2_route" "get_task" {
+  count     = local.enable_worker_pipeline ? 1 : 0
   api_id    = aws_apigatewayv2_api.http.id
   route_key = "GET /tasks/{taskId}"
   target    = "integrations/${aws_apigatewayv2_integration.api_lambda.id}"
