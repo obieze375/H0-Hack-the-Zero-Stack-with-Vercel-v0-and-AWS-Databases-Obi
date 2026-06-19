@@ -40,17 +40,9 @@ export async function sendAccountEmail({ to, subject, text, html }) {
   return { delivered: true, channel: "ses" };
 }
 
-export function buildUsernameHint(username) {
-  const name = String(username || "");
-  if (name.length <= 2) {
-    return `Your username has ${name.length} character(s).`;
-  }
-
-  const prefix = name.slice(0, 2);
-  const suffix = name.slice(-2);
-  const maskedMiddle = "*".repeat(Math.max(0, name.length - 4));
-
-  return `Your username starts with "${prefix}", ends with "${suffix}", and has ${name.length} characters (${prefix}${maskedMiddle}${suffix}).`;
+export function buildUsernameReminder(username) {
+  const name = String(username || "").trim();
+  return `Your username is: ${name}`;
 }
 
 export function genericRecoveryMessage() {

@@ -34,8 +34,8 @@ export function ForgotUsernameForm() {
     <form onSubmit={onSubmit} className="card mx-auto max-w-md space-y-4 p-6">
       <h1 className="text-2xl font-bold">Forgot your username?</h1>
       <p className="text-sm text-slate-300">
-        Enter the email tied to your account. If it exists, we&apos;ll email a
-        clue about your username (not the full username, for security).
+        Enter the email tied to your account. If it exists, we&apos;ll email
+        your full username to that inbox.
       </p>
       <label className="block space-y-1 text-sm">
         <span>Email address</span>
@@ -63,7 +63,7 @@ export function ForgotUsernameForm() {
         </p>
       )}
       <button className="btn-primary w-full" disabled={loading}>
-        {loading ? 'Sending clue…' : 'Send username clue'}
+        {loading ? 'Sending username…' : 'Email my username'}
       </button>
       <p className="text-center text-sm text-slate-400">
         <Link href="/login" className="text-amber-300 hover:underline">

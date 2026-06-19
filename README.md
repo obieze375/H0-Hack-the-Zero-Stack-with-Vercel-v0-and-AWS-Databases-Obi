@@ -93,11 +93,22 @@ Choose your mode at `/play`. Guest play is designed to scale to millions of conc
 
 ## Load testing
 
-Simulate 1 million guest players (no auth, no leaderboard writes):
+Simulates **1,000,000 guest players** with no accounts, no auth API calls, and no leaderboard/DynamoDB writes (client-side guest play only).
+
+From the **repository root**:
 
 ```bash
+# Run the 1M guest simulation only
 npm run test:load
+
+# Or run all tests (guest load test + API unit tests)
+npm run test
+
+# Equivalent direct Node command
+node --test tests/load/guest-million-simulation.test.mjs
 ```
+
+Requirements: **Node.js 18+** (uses the built-in `node:test` runner; no extra install needed at repo root).
 
 ## API endpoints
 
@@ -106,7 +117,7 @@ npm run test:load
 | GET | `/health` | No | Health check |
 | POST | `/auth/register` | No | Create account (email, username, password) |
 | POST | `/auth/login` | No | Login with email or username |
-| POST | `/auth/forgot-username` | No | Email a username clue if account exists |
+| POST | `/auth/forgot-username` | No | Email the full username if account exists |
 | POST | `/auth/forgot-password` | No | Email a 6-digit password reset code |
 | POST | `/auth/reset-password` | No | Reset password with email + code |
 | GET | `/auth/me` | Bearer JWT | Current user profile |

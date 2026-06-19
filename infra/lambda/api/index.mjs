@@ -9,7 +9,7 @@ import {
 } from "@aws-sdk/lib-dynamodb";
 import { SignJWT, jwtVerify } from "jose";
 import {
-  buildUsernameHint,
+  buildUsernameReminder,
   genericRecoveryMessage,
   sendAccountEmail,
   withPreview,
@@ -458,20 +458,21 @@ async function handleForgotUsername(body, origin) {
   const message = genericRecoveryMessage();
 
   if (profile) {
-    const hint = buildUsernameHint(profile.username);
+    const reminder = buildUsernameReminder(profile.username);
     const text = [
       "Flappy Bird Global — username reminder",
       "",
-      hint,
+      reminder,
       "",
-      "If you still cannot log in, use the password reset option on the login page.",
+      "Use this username on the login page with your password.",
+      "If you forgot your password, use the password reset option on the login page.",
     ].join("\n");
 
     const delivery = await sendAccountEmail({
       to: email,
-      subject: "Your Flappy Bird username clue",
+      subject: "Your Flappy Bird username",
       text,
-      html: `<p>${hint}</p><p>If you still cannot log in, use password reset on the login page.</p>`,
+      html: `<p>${reminder}</p><p>Use this username on the login page with your password.</p><p>If you forgot your password, use password reset on the login page.</p>`,
     });
 
     return response(
