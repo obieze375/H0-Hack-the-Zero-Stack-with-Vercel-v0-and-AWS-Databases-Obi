@@ -10,7 +10,22 @@ locals {
   )
 }
 
+resource "null_resource" "api_lambda_deps" {
+  triggers = {
+    package_json = filemd5("${path.module}/../lambda/api/package.json")
+    package_lock = filemd5("${path.module}/../lambda/api/package-lock.json")
+    index_hash   = filemd5("${path.module}/../lambda/api/index.mjs")
+    email_hash   = filemd5("${path.module}/../lambda/api/email.mjs")
+  }
+
+  provisioner "local-exec" {
+    command     = "npm ci --omit=dev"
+    working_dir = "${path.module}/../lambda/api"
+  }
+}
+
 data "archive_file" "api_lambda_zip" {
+  depends_on  = [null_resource.api_lambda_deps]
   type        = "zip"
   source_dir  = "${path.module}/../lambda/api"
   output_path = "${path.module}/.api-lambda.zip"
