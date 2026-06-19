@@ -1,5 +1,13 @@
 const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, '') || '';
 
+function assertApiConfigured() {
+  if (!API_BASE) {
+    throw new Error(
+      'API URL is not configured. Set NEXT_PUBLIC_API_URL in frontend/.env.local to your Terraform api_endpoint, then restart npm run dev.',
+    );
+  }
+}
+
 export type User = {
   userId: string;
   username: string;
@@ -22,6 +30,7 @@ async function request<T>(
   options: RequestInit = {},
   token?: string | null,
 ): Promise<T> {
+  assertApiConfigured();
   const headers = new Headers(options.headers || {});
   headers.set('Content-Type', 'application/json');
   if (token) {

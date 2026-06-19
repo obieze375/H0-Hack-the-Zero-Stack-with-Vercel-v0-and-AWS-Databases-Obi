@@ -21,24 +21,20 @@ npm run dev
 
 ## Deploy to v0.app / Vercel
 
-### Build failed: `npm install` exited with 127
-
-Exit code **127** = **command not found**. Usually a bad **Install Command** in Vercel project settings.
-
-**Fix in Vercel → Settings → Build and Deployment:**
+### Vercel settings (use exactly this)
 
 | Setting | Value |
 |---------|--------|
 | Framework Preset | **Next.js** |
 | Root Directory | `frontend` |
-| Install Command | **Override OFF** (use default) |
-| Build Command | **Override OFF** (use default) |
-| Output Directory | **Override OFF** (leave empty) |
+| Install Command | **Override OFF** |
+| Build Command | **Override OFF** |
+| Output Directory | **Override OFF** |
 | Node.js Version | **20.x** |
 
-Then **Deployments → Redeploy** from branch `main`.
+**Do not** use root `vercel.json` with `--prefix frontend` when Root Directory is already `frontend` — that breaks the build in ~3 seconds.
 
-Do **not** use `cd frontend && npm install` when Root Directory is already `frontend`.
+The yellow warning *"Production deployment differs from Project Settings"* means you changed settings after a successful build. Turn overrides **OFF** to match the deployment that showed **Ready**.
 
 This repo’s Next.js app lives in **`frontend/`**, not the repository root. If Vercel deploys the repo root you will get **404: NOT_FOUND**.
 

@@ -8,6 +8,7 @@ deployment_profile = "zero-stack"
 # Point this at your v0/Vercel deployment URL after publishing.
 cors_allowed_origins = [
   "http://localhost:3000",
+  "http://localhost:3001",
   "https://your-app.v0.app"
 ]
 
