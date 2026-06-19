@@ -127,6 +127,18 @@ data "aws_iam_policy_document" "api_access" {
   }
 
   dynamic "statement" {
+    for_each = local.ses_identity_arn == null ? [] : [local.ses_identity_arn]
+    content {
+      sid = "SendAccountEmail"
+      actions = [
+        "ses:SendEmail",
+        "ses:SendRawEmail"
+      ]
+      resources = [statement.value]
+    }
+  }
+
+  dynamic "statement" {
     for_each = toset(var.lambda_integration_secret_arns)
     content {
       actions = [
@@ -294,6 +306,9 @@ resource "aws_lambda_function" "api" {
       JWT_SECRET            = random_password.jwt_secret.result
       JWT_ISSUER            = "${local.name_prefix}-auth"
       JWT_TTL_SECONDS       = tostring(var.jwt_ttl_seconds)
+      SES_IDENTITY          = var.ses_identity == null ? "" : var.ses_identity
+      SES_FROM_EMAIL        = var.notifications_sender_email == null ? "" : var.notifications_sender_email
+      ENABLE_EMAIL_PREVIEW  = var.enable_email_preview ? "true" : "false"
     }
   }
 

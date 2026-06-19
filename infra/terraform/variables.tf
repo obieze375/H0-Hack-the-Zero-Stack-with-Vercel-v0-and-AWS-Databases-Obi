@@ -15,6 +15,12 @@ variable "deployment_profile" {
   }
 }
 
+variable "enable_email_preview" {
+  description = "When true, auth recovery responses include email preview text (dev/demo only)."
+  type        = bool
+  default     = false
+}
+
 variable "jwt_ttl_seconds" {
   description = "JWT session lifetime in seconds for custom auth tokens."
   type        = number

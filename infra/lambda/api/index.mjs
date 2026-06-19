@@ -8,6 +8,12 @@ import {
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { SignJWT, jwtVerify } from "jose";
+import {
+  buildUsernameHint,
+  genericRecoveryMessage,
+  sendAccountEmail,
+  withPreview,
+} from "./email.mjs";
 
 const dynamo = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 
@@ -423,6 +429,187 @@ async function handleLeaderboard(event, origin) {
   return response(200, { entries, count: entries.length }, origin);
 }
 
+function hashResetCode(code) {
+  return crypto.createHash("sha256").update(String(code)).digest("hex");
+}
+
+function createResetCode() {
+  return String(crypto.randomInt(100000, 999999));
+}
+
+async function lookupUserByEmail(email) {
+  const lookup = await dynamo.send(
+    new GetCommand({
+      TableName: tableName,
+      Key: { pk: `EMAIL#${email}`, sk: "LOOKUP" },
+    })
+  );
+  if (!lookup.Item?.userId) return null;
+  return getUserProfile(lookup.Item.userId);
+}
+
+async function handleForgotUsername(body, origin) {
+  const email = normalizeEmail(body.email);
+  if (!emailPattern.test(email)) {
+    return response(400, { error: "A valid email address is required." }, origin);
+  }
+
+  const profile = await lookupUserByEmail(email);
+  const message = genericRecoveryMessage();
+
+  if (profile) {
+    const hint = buildUsernameHint(profile.username);
+    const text = [
+      "Flappy Bird Global — username reminder",
+      "",
+      hint,
+      "",
+      "If you still cannot log in, use the password reset option on the login page.",
+    ].join("\n");
+
+    const delivery = await sendAccountEmail({
+      to: email,
+      subject: "Your Flappy Bird username clue",
+      text,
+      html: `<p>${hint}</p><p>If you still cannot log in, use password reset on the login page.</p>`,
+    });
+
+    return response(
+      200,
+      withPreview({ message }, delivery),
+      origin
+    );
+  }
+
+  return response(200, { message }, origin);
+}
+
+async function handleForgotPassword(body, origin) {
+  const email = normalizeEmail(body.email);
+  if (!emailPattern.test(email)) {
+    return response(400, { error: "A valid email address is required." }, origin);
+  }
+
+  const message = genericRecoveryMessage();
+  const profile = await lookupUserByEmail(email);
+
+  if (profile) {
+    const code = createResetCode();
+    const expiresAt = Math.floor(Date.now() / 1000) + 60 * 60;
+
+    await dynamo.send(
+      new PutCommand({
+        TableName: tableName,
+        Item: {
+          pk: `RESET#password#${email}`,
+          sk: "TOKEN",
+          userId: profile.userId,
+          codeHash: hashResetCode(code),
+          createdAt: new Date().toISOString(),
+          expiresAt,
+        },
+      })
+    );
+
+    const text = [
+      "Flappy Bird Global — password reset",
+      "",
+      `Your reset code is: ${code}`,
+      "This code expires in 60 minutes.",
+      "",
+      "Enter this code on the reset password page with your new password.",
+    ].join("\n");
+
+    const delivery = await sendAccountEmail({
+      to: email,
+      subject: "Your Flappy Bird password reset code",
+      text,
+      html: `<p>Your reset code is <strong>${code}</strong>.</p><p>It expires in 60 minutes.</p>`,
+    });
+
+    return response(
+      200,
+      withPreview({ message }, delivery),
+      origin
+    );
+  }
+
+  return response(200, { message }, origin);
+}
+
+async function handleResetPassword(body, origin) {
+  const email = normalizeEmail(body.email);
+  const code = String(body.code || "").trim();
+  const newPassword = String(body.newPassword || body.password || "");
+
+  if (!emailPattern.test(email)) {
+    return response(400, { error: "A valid email address is required." }, origin);
+  }
+  if (!/^\d{6}$/.test(code)) {
+    return response(400, { error: "A valid 6-digit reset code is required." }, origin);
+  }
+  if (newPassword.length < 8) {
+    return response(400, { error: "New password must be at least 8 characters." }, origin);
+  }
+
+  const resetRecord = await dynamo.send(
+    new GetCommand({
+      TableName: tableName,
+      Key: { pk: `RESET#password#${email}`, sk: "TOKEN" },
+    })
+  );
+
+  if (!resetRecord.Item) {
+    return response(400, { error: "Invalid or expired reset code." }, origin);
+  }
+
+  if (resetRecord.Item.codeHash !== hashResetCode(code)) {
+    return response(400, { error: "Invalid or expired reset code." }, origin);
+  }
+
+  const profile = await getUserProfile(resetRecord.Item.userId);
+  if (!profile) {
+    return response(400, { error: "Invalid or expired reset code." }, origin);
+  }
+
+  const salt = createSalt();
+  const passwordHash = await hashPassword(newPassword, salt);
+  const now = new Date().toISOString();
+
+  await dynamo.send(
+    new UpdateCommand({
+      TableName: tableName,
+      Key: { pk: `USER#${profile.userId}`, sk: "PROFILE" },
+      UpdateExpression:
+        "SET passwordHash = :passwordHash, salt = :salt, updatedAt = :now",
+      ExpressionAttributeValues: {
+        ":passwordHash": passwordHash,
+        ":salt": salt,
+        ":now": now,
+      },
+    })
+  );
+
+  await dynamo.send(
+    new PutCommand({
+      TableName: tableName,
+      Item: {
+        pk: `RESET#password#${email}`,
+        sk: "TOKEN",
+        userId: profile.userId,
+        codeHash: "USED",
+        expiresAt: Math.floor(Date.now() / 1000) + 60,
+      },
+    })
+  );
+
+  return response(
+    200,
+    { message: "Password updated successfully. You can log in with your new password." },
+    origin
+  );
+}
+
 async function handleMyRank(event, origin) {
   const token = getBearerToken(event);
   if (!token) {
@@ -533,6 +720,21 @@ export async function handler(event) {
 
     if (routeKey === "GET /auth/me") {
       return await handleMe(event, origin);
+    }
+
+    if (routeKey === "POST /auth/forgot-username") {
+      if (body === null) return response(400, { error: "Invalid JSON body." }, origin);
+      return await handleForgotUsername(body, origin);
+    }
+
+    if (routeKey === "POST /auth/forgot-password") {
+      if (body === null) return response(400, { error: "Invalid JSON body." }, origin);
+      return await handleForgotPassword(body, origin);
+    }
+
+    if (routeKey === "POST /auth/reset-password") {
+      if (body === null) return response(400, { error: "Invalid JSON body." }, origin);
+      return await handleResetPassword(body, origin);
     }
 
     if (routeKey === "POST /scores") {

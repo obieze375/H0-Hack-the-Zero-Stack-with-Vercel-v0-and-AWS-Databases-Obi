@@ -82,6 +82,23 @@ Open http://localhost:3000
 3. Publish the deployment
 4. Add the published URL to `cors_allowed_origins` in `terraform.tfvars` and re-apply
 
+## Play modes
+
+| Mode | Account | Leaderboard | Score storage |
+|------|---------|-------------|---------------|
+| **Guest** | Not required | No | Browser localStorage only |
+| **Ranked** | Required | Yes | DynamoDB via API |
+
+Choose your mode at `/play`. Guest play is designed to scale to millions of concurrent players because gameplay runs entirely in the browser with zero backend writes.
+
+## Load testing
+
+Simulate 1 million guest players (no auth, no leaderboard writes):
+
+```bash
+npm run test:load
+```
+
 ## API endpoints
 
 | Method | Path | Auth | Description |
@@ -89,6 +106,9 @@ Open http://localhost:3000
 | GET | `/health` | No | Health check |
 | POST | `/auth/register` | No | Create account (email, username, password) |
 | POST | `/auth/login` | No | Login with email or username |
+| POST | `/auth/forgot-username` | No | Email a username clue if account exists |
+| POST | `/auth/forgot-password` | No | Email a 6-digit password reset code |
+| POST | `/auth/reset-password` | No | Reset password with email + code |
 | GET | `/auth/me` | Bearer JWT | Current user profile |
 | POST | `/scores` | Bearer JWT | Submit game score |
 | GET | `/leaderboard?limit=50` | No | Global top scores |

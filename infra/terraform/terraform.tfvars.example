@@ -20,6 +20,11 @@ lambda_log_retention_days = 7
 
 enable_cognito = false
 
+# Optional SES for password reset + username reminder emails.
+# ses_identity               = "yourdomain.com"
+# notifications_sender_email = "noreply@yourdomain.com"
+# enable_email_preview       = true
+
 tags = {
   Owner   = "platform-team"
   Service = "flappy-bird"

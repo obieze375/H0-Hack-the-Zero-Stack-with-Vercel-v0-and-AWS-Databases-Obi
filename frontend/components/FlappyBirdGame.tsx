@@ -8,6 +8,12 @@ import {
   getToken,
   updateStoredUser,
 } from '@/lib/auth';
+import {
+  getGuestBestScore,
+  getGuestGamesPlayed,
+  recordGuestScore,
+  type PlayMode,
+} from '@/lib/guest';
 import type { User } from '@/lib/api';
 
 declare global {
@@ -19,14 +25,24 @@ declare global {
   }
 }
 
-export function FlappyBirdGame() {
+export function FlappyBirdGame({ mode }: { mode: PlayMode }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [rank, setRank] = useState<number | null>(null);
   const [ready, setReady] = useState(false);
+  const [guestBest, setGuestBest] = useState(0);
+  const [guestGames, setGuestGames] = useState(0);
+
+  const isGuest = mode === 'guest';
 
   useEffect(() => {
+    if (isGuest) {
+      setGuestBest(getGuestBestScore());
+      setGuestGames(getGuestGamesPlayed());
+      return;
+    }
+
     const stored = getStoredUser();
     setUser(stored);
 
@@ -36,7 +52,7 @@ export function FlappyBirdGame() {
         .then((data) => setRank(data.rank))
         .catch(() => undefined);
     }
-  }, []);
+  }, [isGuest]);
 
   useEffect(() => {
     let cancelled = false;
@@ -50,15 +66,28 @@ export function FlappyBirdGame() {
       if (cancelled || !window.__flappyBirdInit) return;
 
       const token = getToken();
-      const bestScore = getStoredUser()?.bestScore || 0;
+      const bestScore = isGuest
+        ? getGuestBestScore()
+        : getStoredUser()?.bestScore || 0;
 
       window.__flappyBirdInit({
         bestScore,
         onGameOver: async (score) => {
-          if (!token) {
-            setStatus('Log in to save your score to the global leaderboard.');
+          if (isGuest) {
+            const result = recordGuestScore(score);
+            setGuestBest(result.best);
+            setGuestGames(result.games);
+            setStatus(
+              `Guest run complete: ${score} points. Best on this device: ${result.best}. Not submitted to leaderboard.`,
+            );
             return;
           }
+
+          if (!token) {
+            setStatus('Sign in to save scores to the global leaderboard.');
+            return;
+          }
+
           try {
             const result = await submitScore(token, score);
             const currentUser = getStoredUser();
@@ -93,13 +122,46 @@ export function FlappyBirdGame() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isGuest]);
 
   return (
     <div className="grid gap-8 lg:grid-cols-[320px_1fr]">
       <aside className="card space-y-4 p-5">
-        <h2 className="text-xl font-semibold">Flight deck</h2>
-        {user ? (
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-xl font-semibold">Flight deck</h2>
+          <span
+            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+              isGuest
+                ? 'bg-slate-700 text-slate-200'
+                : 'bg-sky-500/20 text-sky-200'
+            }`}
+          >
+            {isGuest ? 'Guest' : 'Ranked'}
+          </span>
+        </div>
+
+        {isGuest ? (
+          <div className="space-y-2 text-sm text-slate-300">
+            <p>
+              Playing without an account. Scores are stored locally on this
+              device only.
+            </p>
+            <p>
+              Device best:{' '}
+              <span className="font-mono text-amber-300">{guestBest}</span>
+            </p>
+            <p>
+              Games played:{' '}
+              <span className="font-mono text-amber-300">{guestGames}</span>
+            </p>
+            <p className="text-xs text-slate-400">
+              Guest scores never appear on the global leaderboard.
+            </p>
+            <Link href="/register" className="btn-primary mt-2 w-full">
+              Create account to compete globally
+            </Link>
+          </div>
+        ) : user ? (
           <div className="space-y-2 text-sm text-slate-300">
             <p>
               Pilot: <span className="text-white">@{user.username}</span>
@@ -117,18 +179,23 @@ export function FlappyBirdGame() {
           </div>
         ) : (
           <div className="space-y-3 text-sm text-slate-300">
-            <p>Guest mode: scores are local only.</p>
-            <Link href="/register" className="btn-primary w-full">
-              Create account
-            </Link>
-            <Link href="/login" className="btn-secondary w-full">
+            <p>Ranked mode requires a signed-in account.</p>
+            <Link href="/login?next=/play&mode=account" className="btn-primary w-full">
               Log in
+            </Link>
+            <Link href="/register" className="btn-secondary w-full">
+              Create account
             </Link>
           </div>
         )}
+
+        <Link href="/play" className="btn-secondary w-full text-center text-sm">
+          Change play mode
+        </Link>
+
         <p className="text-xs text-slate-400">
-          Click or press spacebar to flap. Scores sync to DynamoDB through a
-          serverless API when signed in.
+          Click or press spacebar to flap.
+          {!isGuest && ' Signed-in scores sync to DynamoDB.'}
         </p>
         {status && (
           <p className="rounded-lg bg-white/10 px-3 py-2 text-sm text-amber-100">

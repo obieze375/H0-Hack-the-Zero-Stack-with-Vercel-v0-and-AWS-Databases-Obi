@@ -1,11 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { FormEvent, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { FormEvent, useState, Suspense } from 'react';
 import { loginUser } from '@/lib/api';
 import { saveSession } from '@/lib/auth';
 
-export function LoginForm() {
+function LoginFormInner() {
+  const searchParams = useSearchParams();
+  const next = searchParams.get('next') || '/play?mode=account';
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -18,7 +21,7 @@ export function LoginForm() {
     try {
       const result = await loginUser({ identifier, password });
       saveSession(result.token, result.user);
-      window.location.href = '/play';
+      window.location.href = next;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
     } finally {
@@ -59,12 +62,36 @@ export function LoginForm() {
       <button className="btn-primary w-full" disabled={loading}>
         {loading ? 'Signing in…' : 'Log in'}
       </button>
-      <p className="text-center text-sm text-slate-400">
-        New pilot?{' '}
-        <Link href="/register" className="text-amber-300 hover:underline">
-          Create an account
-        </Link>
-      </p>
+      <div className="space-y-2 text-center text-sm text-slate-400">
+        <p>
+          <Link href="/forgot-password" className="text-amber-300 hover:underline">
+            Forgot password?
+          </Link>
+          {' · '}
+          <Link href="/forgot-username" className="text-amber-300 hover:underline">
+            Forgot username?
+          </Link>
+        </p>
+        <p>
+          New pilot?{' '}
+          <Link href="/register" className="text-amber-300 hover:underline">
+            Create an account
+          </Link>
+        </p>
+        <p>
+          <Link href="/play?mode=guest" className="text-slate-300 hover:underline">
+            Play as guest without signing in
+          </Link>
+        </p>
+      </div>
     </form>
+  );
+}
+
+export function LoginForm() {
+  return (
+    <Suspense fallback={<p className="text-slate-300">Loading login…</p>}>
+      <LoginFormInner />
+    </Suspense>
   );
 }

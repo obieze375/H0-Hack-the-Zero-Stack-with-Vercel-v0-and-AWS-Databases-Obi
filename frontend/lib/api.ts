@@ -101,3 +101,36 @@ export async function fetchMyRank(token: string) {
 export async function healthCheck() {
   return request<{ ok: boolean; service: string }>('/health');
 }
+
+export async function forgotUsername(email: string) {
+  return request<{
+    message: string;
+    deliveryPreview?: string;
+    deliveryChannel?: string;
+  }>('/auth/forgot-username', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function forgotPassword(email: string) {
+  return request<{
+    message: string;
+    deliveryPreview?: string;
+    deliveryChannel?: string;
+  }>('/auth/forgot-password', {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function resetPassword(input: {
+  email: string;
+  code: string;
+  newPassword: string;
+}) {
+  return request<{ message: string }>('/auth/reset-password', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
