@@ -47,8 +47,7 @@ export function PlayModeSelector() {
         </p>
         <h2 className="mt-2 text-2xl font-bold">Play with an account</h2>
         <p className="mt-3 text-sm text-slate-300">
-          Save scores to DynamoDB and compete on the worldwide leaderboard.
-          Requires a free account.
+          Make a free account and compete with players on worldwide leaderboards
         </p>
         <span className="mt-6 inline-flex text-sm font-medium text-sky-300 group-hover:underline">
           Play ranked →
