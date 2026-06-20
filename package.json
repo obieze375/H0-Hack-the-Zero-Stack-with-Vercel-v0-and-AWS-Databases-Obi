@@ -5,6 +5,8 @@
   "scripts": {
     "test": "node --test tests/**/*.test.mjs",
     "test:load": "node --test tests/load/guest-million-simulation.test.mjs",
+    "test:load:api": "node tests/load/api-http-load.mjs",
+    "test:load:track3": "bash scripts/run-track3-load-suite.sh",
     "test:api": "node --test tests/api/email-reminder.test.mjs"
   }
 }

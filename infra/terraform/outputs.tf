@@ -32,6 +32,26 @@ output "api_endpoint" {
   value       = aws_apigatewayv2_stage.default.invoke_url
 }
 
+output "api_gateway_id" {
+  description = "HTTP API ID for CloudWatch metrics (dimension ApiId)."
+  value       = aws_apigatewayv2_api.http.id
+}
+
+output "api_access_log_group_name" {
+  description = "API Gateway access log group for live tailing during load tests."
+  value       = aws_cloudwatch_log_group.api_access.name
+}
+
+output "api_lambda_log_group_name" {
+  description = "API Lambda log group for live tailing during load tests."
+  value       = aws_cloudwatch_log_group.api_lambda.name
+}
+
+output "aws_region" {
+  description = "AWS region where the stack is deployed."
+  value       = data.aws_region.current.name
+}
+
 output "dynamodb_table_name" {
   description = "DynamoDB table used by the game API."
   value       = aws_dynamodb_table.work_items.name

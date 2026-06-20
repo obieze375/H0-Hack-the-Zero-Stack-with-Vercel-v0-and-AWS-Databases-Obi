@@ -91,24 +91,35 @@ Open http://localhost:3000
 
 Choose your mode at `/play`. Guest play is designed to scale to millions of concurrent players because gameplay runs entirely in the browser with zero backend writes.
 
-## Load testing
+## Load testing (Track 3: million-scale)
 
-Simulates **1,000,000 guest players** with no accounts, no auth API calls, and no leaderboard/DynamoDB writes (client-side guest play only).
+**Full submission guide:** [`docs/TRACK3-MILLION-SCALE.md`](docs/TRACK3-MILLION-SCALE.md)
 
-From the **repository root**:
+| Command | What it proves |
+|---------|----------------|
+| `npm run test:load` | **1M guest players** in simulation — 0 auth calls, 0 DynamoDB writes |
+| `npm run test:load:api` | Real HTTP load against deployed API (`API_URL` required) |
+| `npm run test:load:track3` | Runs guest sim + API load + CloudWatch snapshot |
+
+### 1M guest players (architecture proof)
+
+Guest play is client-side: no auth API calls, no leaderboard/DynamoDB writes.
 
 ```bash
-# Run the 1M guest simulation only
 npm run test:load
-
-# Or run all tests (guest load test + API unit tests)
-npm run test
-
-# Equivalent direct Node command
-node --test tests/load/guest-million-simulation.test.mjs
 ```
 
-Requirements: **Node.js 18+** (uses the built-in `node:test` runner; no extra install needed at repo root).
+### Real API load + CloudWatch
+
+```bash
+export API_URL="$(cd infra/terraform && terraform output -raw api_endpoint)"
+npm run test:load:api
+
+# CloudWatch metrics for the last 15 minutes
+MINUTES_AGO=15 ./scripts/cloudwatch-load-report.sh
+```
+
+Open **AWS Console → CloudWatch → Metrics** during the API test and screenshot `Count`, `Latency`, `Errors` for API Gateway, Lambda, and DynamoDB.
 
 ## API endpoints
 
