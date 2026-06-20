@@ -21,7 +21,9 @@ export function RegisterForm() {
       saveSession(result.token, result.user);
       window.location.href = '/play';
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed');
+      const message =
+        err instanceof Error ? err.message : 'Registration failed';
+      setError(message);
     } finally {
       setLoading(false);
     }
@@ -46,9 +48,18 @@ export function RegisterForm() {
       <label className="block space-y-1 text-sm">
         <span>Username</span>
         <input
-          className="w-full rounded-xl border border-white/10 bg-slate-900 px-3 py-2"
+          className={`w-full rounded-xl border bg-slate-900 px-3 py-2 ${
+            error?.toLowerCase().includes('username')
+              ? 'border-red-400/60'
+              : 'border-white/10'
+          }`}
           value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          onChange={(e) => {
+            setUsername(e.target.value);
+            if (error?.toLowerCase().includes('username')) {
+              setError(null);
+            }
+          }}
           minLength={3}
           maxLength={20}
           pattern="[A-Za-z0-9_]{3,20}"

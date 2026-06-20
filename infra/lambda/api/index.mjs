@@ -5,6 +5,7 @@ import {
   GetCommand,
   PutCommand,
   QueryCommand,
+  TransactWriteCommand,
   UpdateCommand,
 } from "@aws-sdk/lib-dynamodb";
 import { SignJWT, jwtVerify } from "jose";
@@ -139,6 +140,37 @@ function publicUser(profile) {
   };
 }
 
+const usernameTakenMessage =
+  "Username is already in use. Pick another name.";
+
+function isTransactionCanceled(error) {
+  return error?.name === "TransactionCanceledException";
+}
+
+async function resolveRegistrationConflict(email, username, origin) {
+  const emailLookup = await dynamo.send(
+    new GetCommand({
+      TableName: tableName,
+      Key: { pk: `EMAIL#${email}`, sk: "LOOKUP" },
+    })
+  );
+  if (emailLookup.Item) {
+    return response(409, { error: "Email is already registered." }, origin);
+  }
+
+  const usernameLookup = await dynamo.send(
+    new GetCommand({
+      TableName: tableName,
+      Key: { pk: `USERNAME#${username.toLowerCase()}`, sk: "LOOKUP" },
+    })
+  );
+  if (usernameLookup.Item) {
+    return response(409, { error: usernameTakenMessage }, origin);
+  }
+
+  return null;
+}
+
 async function handleRegister(body, origin) {
   const email = normalizeEmail(body.email);
   const username = normalizeUsername(body.username);
@@ -175,7 +207,7 @@ async function handleRegister(body, origin) {
     })
   );
   if (usernameLookup.Item) {
-    return response(409, { error: "Username is already taken." }, origin);
+    return response(409, { error: usernameTakenMessage }, origin);
   }
 
   const userId = crypto.randomUUID();
@@ -183,53 +215,67 @@ async function handleRegister(body, origin) {
   const salt = createSalt();
   const passwordHash = await hashPassword(password, salt);
 
-  await dynamo.send(
-    new PutCommand({
-      TableName: tableName,
-      Item: {
-        pk: `USER#${userId}`,
-        sk: "PROFILE",
-        userId,
-        email,
-        username,
-        passwordHash,
-        salt,
-        bestScore: 0,
-        gamesPlayed: 0,
-        createdAt: now,
-        updatedAt: now,
-      },
-      ConditionExpression: "attribute_not_exists(pk)",
-    })
-  );
-
-  await dynamo.send(
-    new PutCommand({
-      TableName: tableName,
-      Item: {
-        pk: `EMAIL#${email}`,
-        sk: "LOOKUP",
-        userId,
-        email,
-        username,
-      },
-      ConditionExpression: "attribute_not_exists(pk)",
-    })
-  );
-
-  await dynamo.send(
-    new PutCommand({
-      TableName: tableName,
-      Item: {
-        pk: `USERNAME#${username.toLowerCase()}`,
-        sk: "LOOKUP",
-        userId,
-        email,
-        username,
-      },
-      ConditionExpression: "attribute_not_exists(pk)",
-    })
-  );
+  try {
+    await dynamo.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: tableName,
+              Item: {
+                pk: `USER#${userId}`,
+                sk: "PROFILE",
+                userId,
+                email,
+                username,
+                passwordHash,
+                salt,
+                bestScore: 0,
+                gamesPlayed: 0,
+                createdAt: now,
+                updatedAt: now,
+              },
+              ConditionExpression: "attribute_not_exists(pk)",
+            },
+          },
+          {
+            Put: {
+              TableName: tableName,
+              Item: {
+                pk: `EMAIL#${email}`,
+                sk: "LOOKUP",
+                userId,
+                email,
+                username,
+              },
+              ConditionExpression: "attribute_not_exists(pk)",
+            },
+          },
+          {
+            Put: {
+              TableName: tableName,
+              Item: {
+                pk: `USERNAME#${username.toLowerCase()}`,
+                sk: "LOOKUP",
+                userId,
+                email,
+                username,
+              },
+              ConditionExpression: "attribute_not_exists(pk)",
+            },
+          },
+        ],
+      })
+    );
+  } catch (error) {
+    if (isTransactionCanceled(error)) {
+      const conflict = await resolveRegistrationConflict(email, username, origin);
+      if (conflict) {
+        return conflict;
+      }
+    }
+    throw error;
+  }
 
   const token = await signToken({ userId, username, email });
   return response(
