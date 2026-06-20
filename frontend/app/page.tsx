@@ -10,14 +10,8 @@ export default function HomePage() {
             H0 Zero Stack Hackathon
           </p>
           <h1 className="text-4xl font-bold leading-tight md:text-5xl">
-            Flappy Bird with a global leaderboard on AWS + v0
+            Flappy Bird Remake
           </h1>
-          <p className="text-lg text-slate-300">
-            Play the classic canvas game, create an account, and climb the worldwide
-            rankings. The architecture follows Neo-Kim&apos;s scaling ladder and the
-            AWS Well-Architected Framework—while staying near $100/year on AWS and
-            $30/year on v0.
-          </p>
           <div className="flex flex-wrap gap-3">
             <Link href="/play" className="btn-primary">
               Play now
