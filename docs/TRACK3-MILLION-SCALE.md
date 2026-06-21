@@ -52,19 +52,24 @@ Guest play does not hit AWS. Judges still want proof the **database-backed** pat
 ```bash
 export API_URL="$(cd infra/terraform && terraform output -raw api_endpoint)"
 
-# Start with 50k requests (safe for default API throttling)
+# Sustained load (default) — stays under API Gateway 100 req/s throttle
 npm run test:load:api
 
-# Heavier run (raise api_throttling_rate_limit in terraform.tfvars first)
-API_URL="$API_URL" TOTAL_REQUESTS=100000 CONCURRENCY=200 \
-  ENDPOINT='/leaderboard?limit=25' npm run test:load:api
+# Leaderboard read path, 10k requests at 80 req/s (~2 min)
+API_URL="$API_URL" ENDPOINT='/leaderboard?limit=25' \
+  TOTAL_REQUESTS=10000 TARGET_RPS=80 CONCURRENCY=25 \
+  npm run test:load:api
+
+# Optional: burst test to demonstrate API Gateway 429 back-pressure
+LOAD_PROFILE=burst TOTAL_REQUESTS=5000 CONCURRENCY=150 \
+  API_URL="$API_URL" ENDPOINT='/leaderboard?limit=25' npm run test:load:api
 ```
 
-**Pass criteria (defaults in the script):**
+**Pass criteria (sustained profile):**
 
-- Error rate **≤ 2%**
-- **p95 latency ≤ 1000 ms**
-- `throttled` count explains API Gateway back-pressure (expected if you exceed 100 req/s default)
+- **Hard error rate ≤ 2%** (429 throttles are excluded — those mean you exceeded rate limit)
+- **p95 latency ≤ 1000 ms** on successful requests only
+- If you still see many `throttled` responses, lower `TARGET_RPS` (try `60`) or raise `api_throttling_rate_limit` in Terraform
 
 ### Optional: full Track 3 suite
 

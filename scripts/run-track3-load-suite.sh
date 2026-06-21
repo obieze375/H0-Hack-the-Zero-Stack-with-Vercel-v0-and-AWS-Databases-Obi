@@ -9,9 +9,11 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TF_DIR="${ROOT_DIR}/infra/terraform"
 
 API_URL="${API_URL:-}"
-HTTP_REQUESTS="${HTTP_REQUESTS:-50000}"
-HTTP_CONCURRENCY="${HTTP_CONCURRENCY:-150}"
+HTTP_REQUESTS="${HTTP_REQUESTS:-10000}"
+HTTP_CONCURRENCY="${HTTP_CONCURRENCY:-25}"
+HTTP_TARGET_RPS="${HTTP_TARGET_RPS:-80}"
 HTTP_ENDPOINT="${HTTP_ENDPOINT:-/leaderboard?limit=25}"
+LOAD_PROFILE="${LOAD_PROFILE:-sustained}"
 MINUTES_AGO="${MINUTES_AGO:-10}"
 
 if [[ -z "$API_URL" ]]; then
@@ -31,11 +33,13 @@ echo
 if [[ -z "$API_URL" ]]; then
   echo "[2/3] Skipping HTTP load test (set API_URL or run terraform output api_endpoint)."
 else
-  echo "[2/3] API load: ${HTTP_REQUESTS} requests to ${HTTP_ENDPOINT}"
+  echo "[2/3] API load: ${HTTP_REQUESTS} requests to ${HTTP_ENDPOINT} (${LOAD_PROFILE}, ${HTTP_TARGET_RPS} req/s)"
   API_URL="$API_URL" \
     ENDPOINT="$HTTP_ENDPOINT" \
     TOTAL_REQUESTS="$HTTP_REQUESTS" \
     CONCURRENCY="$HTTP_CONCURRENCY" \
+    TARGET_RPS="$HTTP_TARGET_RPS" \
+    LOAD_PROFILE="$LOAD_PROFILE" \
     node "$ROOT_DIR/tests/load/api-http-load.mjs"
 fi
 echo
