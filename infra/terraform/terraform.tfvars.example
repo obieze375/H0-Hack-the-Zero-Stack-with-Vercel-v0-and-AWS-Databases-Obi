@@ -12,7 +12,7 @@ cors_allowed_origins = [
   "https://your-app.v0.app"
 ]
 
-api_throttling_burst_limit = 50
+api_throttling_burst_limit = 200
 api_throttling_rate_limit  = 100
 api_memory_size = 256
 api_timeout     = 10

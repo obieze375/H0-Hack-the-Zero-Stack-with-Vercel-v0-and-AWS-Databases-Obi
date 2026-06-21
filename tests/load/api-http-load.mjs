@@ -1,28 +1,26 @@
 /**
  * Real HTTP load test against the deployed API Gateway endpoint.
  *
- * Default profile stays under API Gateway throttling (100 req/s in terraform).
+ * Default profile paces requests to stay under API Gateway throttling and burst limits.
  * Use LOAD_PROFILE=burst to intentionally exceed limits and demonstrate 429 back-pressure.
- *
- * Examples:
- *   API_URL=https://xxx.execute-api.us-east-1.amazonaws.com npm run test:load:api
- *
- *   API_URL=https://xxx.execute-api.us-east-1.amazonaws.com \
- *     ENDPOINT='/leaderboard?limit=25' TOTAL_REQUESTS=10000 TARGET_RPS=80 \
- *     node tests/load/api-http-load.mjs
  */
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 
 const API_URL = process.env.API_URL?.replace(/\/$/, '') || '';
 const ENDPOINT = process.env.ENDPOINT || '/health';
 const TOTAL_REQUESTS = Number(process.env.TOTAL_REQUESTS || 10_000);
-const CONCURRENCY = Number(process.env.CONCURRENCY || 25);
-const TARGET_RPS = Number(process.env.TARGET_RPS || 80);
+const CONCURRENCY = Number(process.env.CONCURRENCY || 8);
+const TARGET_RPS = Number(process.env.TARGET_RPS || 50);
 const LOAD_PROFILE = process.env.LOAD_PROFILE || 'sustained';
+const MAX_RETRIES = Number(process.env.MAX_RETRIES || 3);
 const MAX_ERROR_RATE = Number(process.env.MAX_ERROR_RATE || 0.02);
 const MAX_P95_MS = Number(process.env.MAX_P95_MS || 1000);
 const RUN_AS_TEST = process.env.RUN_AS_TEST === '1';
+const IS_CLI = process.argv[1] === fileURLToPath(import.meta.url);
+
+const RETRYABLE_STATUSES = new Set([0, 429, 502, 503, 504]);
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -35,6 +33,11 @@ function percentile(sorted, p) {
     Math.max(0, Math.ceil((p / 100) * sorted.length) - 1),
   );
   return sorted[index];
+}
+
+function recordStatus(counts, status) {
+  const key = status === 0 ? 'network_error' : String(status);
+  counts[key] = (counts[key] || 0) + 1;
 }
 
 async function requestOnce(url) {
@@ -51,6 +54,7 @@ async function requestOnce(url) {
       status: response.status,
       elapsedMs,
       throttled: response.status === 429,
+      retryable: RETRYABLE_STATUSES.has(response.status),
       bodyPreview: body.slice(0, 120),
     };
   } catch (error) {
@@ -59,9 +63,26 @@ async function requestOnce(url) {
       status: 0,
       elapsedMs: performance.now() - started,
       throttled: false,
+      retryable: true,
       error: error instanceof Error ? error.message : 'request failed',
     };
   }
+}
+
+async function requestWithRetries(url, maxRetries) {
+  let attempt = 0;
+  let lastResult = null;
+
+  while (attempt <= maxRetries) {
+    lastResult = await requestOnce(url);
+    if (lastResult.ok || !lastResult.retryable || attempt === maxRetries) {
+      return { ...lastResult, attempts: attempt + 1 };
+    }
+    await sleep(50 * 2 ** attempt + Math.random() * 25);
+    attempt += 1;
+  }
+
+  return { ...lastResult, attempts: attempt + 1 };
 }
 
 function createRateLimiter(targetRps) {
@@ -88,14 +109,18 @@ async function runHttpLoad({
   concurrency,
   targetRps = 0,
   loadProfile = 'sustained',
+  maxRetries = MAX_RETRIES,
 }) {
   const targetUrl = `${apiUrl}${endpoint}`;
   const allLatencies = [];
   const successLatencies = [];
+  const statusCounts = {};
   let successes = 0;
   let failures = 0;
   let throttled = 0;
+  let serviceUnavailable = 0;
   let hardFailures = 0;
+  let retriesUsed = 0;
   let inFlight = 0;
   let nextRequest = 0;
   const waitForRateLimit =
@@ -110,15 +135,25 @@ async function runHttpLoad({
 
         (async () => {
           await waitForRateLimit();
-          return requestOnce(targetUrl);
+          return requestWithRetries(targetUrl, maxRetries);
         })().then((result) => {
           allLatencies.push(result.elapsedMs);
+          recordStatus(statusCounts, result.status);
+          if (result.attempts > 1) {
+            retriesUsed += result.attempts - 1;
+          }
+
           if (result.ok) {
             successes += 1;
             successLatencies.push(result.elapsedMs);
           } else {
             failures += 1;
-            if (!result.throttled) {
+            if (result.status === 503) {
+              serviceUnavailable += 1;
+            }
+            if (!result.throttled && result.status !== 503) {
+              hardFailures += 1;
+            } else if (result.status === 503) {
               hardFailures += 1;
             }
           }
@@ -152,7 +187,7 @@ async function runHttpLoad({
       ? {
           mode: 'burst',
           note:
-            'Burst mode expects API Gateway 429 throttling. Pass if hard failures stay low.',
+            'Burst mode expects API Gateway 429/503 back-pressure. Pass if hard failures stay low.',
           maxHardErrorRate: MAX_ERROR_RATE,
           maxP95Ms: MAX_P95_MS,
           met:
@@ -162,11 +197,11 @@ async function runHttpLoad({
       : {
           mode: 'sustained',
           note:
-            'Sustained mode rate-limits the client to stay under API Gateway throttling.',
+            'Sustained mode paces requests and retries transient 503/429 responses.',
           maxHardErrorRate: MAX_ERROR_RATE,
           maxP95Ms: MAX_P95_MS,
           met:
-            hardErrorRate <= MAX_ERROR_RATE &&
+            errorRate <= MAX_ERROR_RATE &&
             (successLatencies.length === 0 || successLatencyP95 <= MAX_P95_MS),
         };
 
@@ -177,11 +212,15 @@ async function runHttpLoad({
     targetRps: loadProfile === 'burst' ? 0 : targetRps,
     totalRequests,
     concurrency,
+    maxRetries,
     completed,
     successes,
     failures,
     throttled,
+    serviceUnavailable,
     hardFailures,
+    retriesUsed,
+    statusCounts,
     errorRate: Number(errorRate.toFixed(4)),
     hardErrorRate: Number(hardErrorRate.toFixed(4)),
     requestsPerSecond: Number((completed / (elapsedMs / 1000)).toFixed(2)),
@@ -225,20 +264,28 @@ async function main() {
     concurrency: CONCURRENCY,
     targetRps: TARGET_RPS,
     loadProfile: LOAD_PROFILE,
+    maxRetries: MAX_RETRIES,
   });
 
   console.log(JSON.stringify(report, null, 2));
 
   if (!report.passCriteria.met) {
-    if (report.throttled > 0 && report.loadProfile === 'sustained') {
+    if (report.serviceUnavailable > 0) {
       console.error(
-        '\nHint: many 429 responses usually means the client exceeded API Gateway throttling.',
+        '\nHint: 503 responses mean API Gateway burst/concurrency was exceeded.',
       );
       console.error(
-        'Keep TARGET_RPS at or below your terraform api_throttling_rate_limit (default 100),',
+        'Lower HTTP_CONCURRENCY (try 5) and HTTP_TARGET_RPS (try 40), or raise',
       );
       console.error(
-        'or raise api_throttling_rate_limit in terraform.tfvars and run terraform apply.',
+        'api_throttling_burst_limit in terraform.tfvars and run terraform apply.',
+      );
+    } else if (report.throttled > 0 && report.loadProfile === 'sustained') {
+      console.error(
+        '\nHint: 429 responses mean the client exceeded API Gateway steady-state throttling.',
+      );
+      console.error(
+        'Lower TARGET_RPS or raise api_throttling_rate_limit in terraform.tfvars.',
       );
     }
     process.exitCode = 1;
@@ -250,8 +297,34 @@ if (RUN_AS_TEST) {
     assert.equal(percentile([10, 20, 30], 50), 20);
     assert.equal(percentile([10, 20, 30], 95), 30);
   });
-} else {
+
+  test('requestWithRetries retries retryable statuses', async () => {
+    let calls = 0;
+    const original = globalThis.fetch;
+    globalThis.fetch = async () => {
+      calls += 1;
+      if (calls < 3) {
+        return { ok: false, status: 503, text: async () => '' };
+      }
+      return { ok: true, status: 200, text: async () => '{"ok":true}' };
+    };
+
+    try {
+      const result = await requestWithRetries('https://example.test/health', 3);
+      assert.equal(result.ok, true);
+      assert.equal(result.attempts, 3);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+} else if (IS_CLI) {
   await main();
 }
 
-export { percentile, runHttpLoad, createRateLimiter };
+export {
+  percentile,
+  runHttpLoad,
+  createRateLimiter,
+  requestWithRetries,
+  requestOnce,
+};

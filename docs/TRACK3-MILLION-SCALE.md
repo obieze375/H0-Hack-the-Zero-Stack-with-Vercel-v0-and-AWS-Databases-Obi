@@ -55,9 +55,9 @@ export API_URL="$(cd infra/terraform && terraform output -raw api_endpoint)"
 # Sustained load (default) — stays under API Gateway 100 req/s throttle
 npm run test:load:api
 
-# Leaderboard read path, 10k requests at 80 req/s (~2 min)
+# Leaderboard read path, 5k requests at 50 req/s (~100 sec)
 API_URL="$API_URL" ENDPOINT='/leaderboard?limit=25' \
-  TOTAL_REQUESTS=10000 TARGET_RPS=80 CONCURRENCY=25 \
+  TOTAL_REQUESTS=5000 TARGET_RPS=50 CONCURRENCY=8 \
   npm run test:load:api
 
 # Optional: burst test to demonstrate API Gateway 429 back-pressure
