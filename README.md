@@ -1,6 +1,6 @@
 # Flappy Bird Global — Zero Stack Architecture
 
-H0 hackathon build: **Flappy Bird** on **v0/Vercel** + **serverless AWS** (API Gateway, Lambda, DynamoDB) designed to scale globally while targeting **~$100/year AWS** and **~$30/year v0**.
+H0 hackathon build: **Flappy Bird** on **v0/Vercel** + **serverless AWS** (API Gateway, Lambda, DynamoDB) designed to scale globally while on a  **~$100/year AWS budget**.
 
 ## Architecture
 
@@ -28,7 +28,7 @@ H0 hackathon build: **Flappy Bird** on **v0/Vercel** + **serverless AWS** (API G
 | Cost Optimization | `zero-stack` profile skips CloudFront/S3/SQS/worker |
 | Sustainability | Serverless scale-to-zero vs always-on VMs |
 
-### Neo-Kim scale path (designed-in)
+### Scale path (designed-in)
 
 | Stage | This repo |
 |-------|-----------|
