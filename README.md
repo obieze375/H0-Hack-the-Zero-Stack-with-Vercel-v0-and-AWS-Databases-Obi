@@ -93,7 +93,6 @@ Choose your mode at `/play`. Guest play is designed to scale to millions of conc
 
 ## Load testing (Track 3: million-scale)
 
-**Full submission guide:** [`docs/TRACK3-MILLION-SCALE.md`](docs/TRACK3-MILLION-SCALE.md)
 
 | Command | What it proves |
 |---------|----------------|
